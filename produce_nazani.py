@@ -170,8 +170,8 @@ def make_light_percussion(n_samples: int, bpm: float) -> np.ndarray:
     """Very soft frame-drum-ish pulse for Anatolian feel (sparse)."""
     y = np.zeros((2, n_samples), dtype=np.float32)
     beat = 60.0 / bpm
-    # slow ballad: dum _ _ tek | dum tek _ _
-    pattern = [1.0, 0.0, 0.0, 0.4, 0.85, 0.35, 0.0, 0.0]
+    # accent pattern: dum _ tek _ dum tek _ _
+    pattern = [1.0, 0.0, 0.45, 0.0, 0.75, 0.4, 0.0, 0.0]
     step = beat / 2.0
     n_steps = int(n_samples / SR / step) + 1
     rng = np.random.default_rng(7)
@@ -182,15 +182,17 @@ def make_light_percussion(n_samples: int, bpm: float) -> np.ndarray:
         start = int(i * step * SR)
         if start >= n_samples:
             break
-        dur = int(0.14 * SR)
+        dur = int(0.12 * SR)
         end = min(n_samples, start + dur)
         t = np.arange(end - start, dtype=np.float32) / SR
+        # noise burst + low sine
         noise = rng.standard_normal(len(t)).astype(np.float32)
-        sos = butter(1, 700, btype="low", fs=SR, output="sos")
+        sos = butter(1, 800, btype="low", fs=SR, output="sos")
         noise = sosfiltfilt(sos, noise).astype(np.float32)
-        body = np.sin(2 * math.pi * 90 * t) * np.exp(-16 * t)
-        hit = (0.75 * body + 0.25 * noise * np.exp(-28 * t)) * (0.028 * vel)
-        pan = 0.12 if (i // 2) % 2 == 0 else -0.12
+        body = np.sin(2 * math.pi * 95 * t) * np.exp(-18 * t)
+        hit = (0.7 * body + 0.3 * noise * np.exp(-30 * t)) * (0.035 * vel)
+        # gentle pan alternate
+        pan = 0.15 if (i // 2) % 2 == 0 else -0.15
         y[0, start:end] += hit * (0.5 - pan / 2)
         y[1, start:end] += hit * (0.5 + pan / 2)
     return y
@@ -407,12 +409,9 @@ def main() -> None:
     # tempo from vocal
     vmono = to_mono(vocal_raw)
     tempo = float(np.atleast_1d(librosa.beat.beat_track(y=vmono, sr=SR)[0])[0])
-    # beat tracker often returns double-time on ballads; prefer ~80s pulse
-    if tempo > 110:
-        tempo = tempo / 2.0
-    # user asked a little faster than the sung take
+    # user asked a little faster
     bpm = tempo * 1.04
-    print(f"Vocal pulse≈{tempo:.1f} → arrangement bpm≈{bpm:.1f}")
+    print(f"Vocal tempo≈{tempo:.1f} → arrangement bpm≈{bpm:.1f}")
     print(f"Target length {target_len / SR:.1f}s")
 
     print("Building enhanced instrumental…")
@@ -432,8 +431,8 @@ def main() -> None:
     print("Ducking & mixing…")
     inst_ducked = duck_instrumental(instrumental, to_mono(vocal_raw), amount=0.5)
     # balance: vocal present, music supportive
-    vocal_gain = 10 ** (2.0 / 20.0)
-    inst_gain = 10 ** (-1.5 / 20.0)
+    vocal_gain = 10 ** (1.5 / 20.0)
+    inst_gain = 10 ** (-1.0 / 20.0)
     mix = vocal[:, :target_len] * vocal_gain + inst_ducked[:, :target_len] * inst_gain
     mix = fade(mix, fade_in=int(0.01 * SR), fade_out=int(1.0 * SR))
 
